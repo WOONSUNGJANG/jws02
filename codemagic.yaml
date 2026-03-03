@@ -1,0 +1,52 @@
+workflows:
+  ios-release:
+    name: iOS Release (TestFlight)
+    max_build_duration: 90
+    instance_type: mac_mini_m1
+
+    environment:
+      groups:
+        # Codemagic UI > Environment variables:
+        # - APP_STORE_CONNECT_ISSUER_ID
+        # - APP_STORE_CONNECT_KEY_IDENTIFIER
+        # - APP_STORE_CONNECT_PRIVATE_KEY   (contents of the .p8 key)
+        - appstore_credentials
+      vars:
+        XCODE_WORKSPACE: "ios/Runner.xcworkspace"
+        XCODE_SCHEME: "Runner"
+        BUNDLE_ID: "com.example.jwsAlarm"
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.example.jwsAlarm
+
+    scripts:
+      - name: Flutter packages
+        script: flutter pub get
+
+      - name: Install CocoaPods
+        script: cd ios ; pod install ; cd ..
+
+      # Apply provisioning profiles & signing to the Xcode project.
+      # Requires signing files to be available in Codemagic (Team settings > codemagic.yaml settings > Code signing identities),
+      # or fetched via the "app-store-connect fetch-signing-files" command.
+      - name: Set up code signing settings on Xcode project
+        script: xcode-project use-profiles
+
+      - name: Build IPA
+        script: xcode-project build-ipa --workspace "$XCODE_WORKSPACE" --scheme "$XCODE_SCHEME"
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        # Use App Store Connect API key from environment variables.
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+        submit_to_testflight: true
+
